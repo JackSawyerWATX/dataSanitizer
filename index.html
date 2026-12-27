@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Sanitizer</title>
+<style>
+  * {
+    box-sizing: border-box
+  }
+
+  body {
+    background: #eff5f4;
+    color: #173639;
+    font: 16px/1.5 system-ui;
+    margin: 0
+  }
+
+  main {
+    max-width: 700px;
+    margin: 6vh auto;
+    padding: 24px
+  }
+
+  h1 {
+    margin: 0;
+    letter-spacing: -.04em
+  }
+
+  form {
+    background: white;
+    padding: 24px;
+    border: 1px solid #ccdeda;
+    border-radius: 16px
+  }
+
+  label {
+    display: block;
+    font-weight: 600
+  }
+
+  input,
+  textarea {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #99b6b4;
+    border-radius: 8px;
+    margin: 6px 0 18px;
+    font-size: 1rem
+  }
+
+  input[type=file] {
+    background: #f4faf9;
+    border-style: dashed;
+    padding: 20px
+  }
+
+  button,
+  a {
+    background: #00675d;
+    color: white;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 8px;
+    font: inherit;
+    cursor: pointer;
+    text-decoration: none
+  }
+
+  button:disabled {
+    opacity: .6
+  }
+
+  small {
+    display: block;
+    margin-bottom: 16px
+  }
+</style>
+<main>
+  <h1>Data Sanitizer</h1>
+  <p>Choose a UTF-8 text file. Your file stays in this browser.</p>
+  <form>
+    <label for="file">Upload a file (.txt, .log, .csv)</label>
+    <input id="file" type="file" accept=".txt,.log,.csv" required>
+    <label for="chars">Characters to replace with #</label>
+    <input id="chars" placeholder="Example: !@%" required>
+    <small>Enter characters together. Spaces and commas count too. Lines starting with / stay unchanged. A $ anywhere
+      stops processing. CSV files are treated as plain text.</small>
+    <button>Sanitize file</button>
+    <p role="status"></p>
+    <section hidden>
+      <label for="preview">Sanitized preview (first 5,000 characters)</label>
+      <textarea id="preview" readonly rows="8"></textarea>
+      <a>Download sanitized file</a>
+    </section>
+  </form>
+</main>
+<script src="script.js"></script>
+<script>
+  const form = document.querySelector("form");
+  const fileInput = document.querySelector("#file");
+  const characters = document.querySelector("#chars");
+  const message = document.querySelector('[role="status"]');
+  const section = document.querySelector("section");
+  const preview = document.querySelector("#preview");
+  const download = document.querySelector("a");
+  const button = document.querySelector("button");
+
+  function clearResult() {
+    if (download.hasAttribute("href")) URL.revokeObjectURL(download.href);
+    download.removeAttribute("href");
+    section.hidden = true;
+    preview.value = "";
+    message.textContent = "";
+  }
+
+  form.addEventListener("input", clearResult);
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    clearResult();
+    const file = fileInput.files[0];
+    if (!/\.(txt|log|csv)$/i.test(file.name)) {
+      message.textContent = "Choose a .txt, .log, or .csv file.";
+      return;
+    }
+    button.disabled = fileInput.disabled = characters.disabled = true;
+    try {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      const { output, summary } = sanitizeFile(text, characters.value);
+      if (output === undefined) {
+        message.textContent = "Sanitizing stopped because the file contains $.";
+        return;
+      }
+      message.textContent = summary;
+      preview.value = output.slice(0, 5000);
+      download.download = "sanitized-" + file.name;
+      download.href = URL.createObjectURL(new Blob([output], { type: "text/plain;charset=utf-8" }));
+      section.hidden = false;
+    } catch {
+      message.textContent = "Could not process this file. Check that it is UTF-8 text.";
+    } finally {
+      button.disabled = fileInput.disabled = characters.disabled = false;
+    }
+  });
+</script>
+
+</html>
